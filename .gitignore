@@ -1,0 +1,6 @@
+.env
+backend/
+frontend/node_modules/
+frontend/dist/
+
+backup_*.sql

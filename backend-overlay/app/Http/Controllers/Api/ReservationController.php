@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Reservation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class ReservationController extends Controller
+{
+    /** Public guest submission. Guests cannot set status or documentation flags. */
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'first_name' => ['required', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
+            'contact_number' => ['required', 'string', 'max:50'],
+            'facebook_link' => ['nullable', 'string', 'max:255'],
+            'rate_id' => ['required', 'exists:rates,id'],
+            'datetime_of_check_in' => ['required', 'date', 'after:now'],
+            'datetime_of_check_out' => ['required', 'date', 'after:datetime_of_check_in'],
+            'number_of_pax' => ['required', Rule::in([1, 2, 3, 4])],
+            'pool_access_count' => ['nullable', 'integer', 'min:0'],
+            'payment_type_made' => ['required', Rule::in(Reservation::PAYMENT_TYPES)],
+            'total_amount_paid' => ['required', 'numeric', 'min:0'],
+            'with_surprise_package' => ['boolean'],
+            'guests' => ['array', 'max:20'],
+            'guests.*.guest_name' => ['required', 'string', 'max:255'],
+            'parking' => ['array', 'max:10'],
+            'parking.*.driver_name' => ['required', 'string', 'max:255'],
+            'parking.*.vehicle_model' => ['required', 'string', 'max:255'],
+            'parking.*.plate_number' => ['required', 'string', 'max:50'],
+            'parking.*.color' => ['required', 'string', 'max:50'],
+            'parking.*.cp_number' => ['required', 'string', 'max:50'],
+        ]);
+
+        $reservation = DB::transaction(function () use ($data) {
+            $parking = $data['parking'] ?? [];
+            $reservation = Reservation::create([
+                ...collect($data)->except(['guests', 'parking'])->all(),
+                'parking_count' => count($parking) ?: null,
+                'status' => 'on-going',
+            ]);
+            $reservation->guests()->createMany($data['guests'] ?? []);
+            $reservation->parking()->createMany($parking);
+
+            return $reservation;
+        });
+
+        return response()->json(['id' => $reservation->id, 'status' => $reservation->status], 201);
+    }
+
+    public function index(Request $request)
+    {
+        $q = Reservation::with('rate')->orderByDesc('datetime_of_check_in');
+
+        if ($status = $request->query('status')) {
+            $q->where('status', $status);
+        }
+        if ($month = $request->query('month')) { // YYYY-MM
+            $q->whereRaw("to_char(datetime_of_check_in, 'YYYY-MM') = ?", [$month]);
+        }
+        if ($term = $request->query('q')) {
+            $q->where(fn ($w) => $w
+                ->where('first_name', 'ilike', "%{$term}%")
+                ->orWhere('last_name', 'ilike', "%{$term}%")
+                ->orWhere('email', 'ilike', "%{$term}%"));
+        }
+
+        return $q->paginate(25);
+    }
+
+    public function show(string $id)
+    {
+        return Reservation::with(['rate', 'guests', 'parking', 'addons'])->findOrFail($id);
+    }
+
+    public function update(Request $request, string $id)
+    {
+        $reservation = Reservation::findOrFail($id);
+
+        $data = $request->validate([
+            'first_name' => ['sometimes', 'string', 'max:255'],
+            'last_name' => ['sometimes', 'string', 'max:255'],
+            'email' => ['sometimes', 'email', 'max:255'],
+            'contact_number' => ['sometimes', 'string', 'max:50'],
+            'facebook_link' => ['nullable', 'string', 'max:255'],
+            'rate_id' => ['sometimes', 'exists:rates,id'],
+            'datetime_of_check_in' => ['sometimes', 'date'],
+            'datetime_of_check_out' => ['sometimes', 'date'],
+            'number_of_pax' => ['sometimes', Rule::in([1, 2, 3, 4])],
+            'pool_access_count' => ['nullable', 'integer', 'min:0'],
+            'parking_count' => ['nullable', 'integer', 'min:0'],
+            'payment_type_made' => ['sometimes', Rule::in(Reservation::PAYMENT_TYPES)],
+            'total_amount_paid' => ['sometimes', 'numeric', 'min:0'],
+            'with_surprise_package' => ['sometimes', 'boolean'],
+            'is_sd_paid' => ['sometimes', 'boolean'],
+            'is_gaf_complete' => ['sometimes', 'boolean'],
+            'is_passcode_complete' => ['sometimes', 'boolean'],
+            'status' => ['sometimes', Rule::in(Reservation::STATUSES)],
+        ]);
+
+        $reservation->update($data);
+
+        return $reservation->fresh('rate');
+    }
+
+    public function destroy(string $id)
+    {
+        Reservation::findOrFail($id)->delete();
+
+        return response()->noContent();
+    }
+}
