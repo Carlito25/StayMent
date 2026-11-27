@@ -20,9 +20,9 @@ class DashboardController extends Controller
         $start = $month->startOfMonth();
         $end = $month->endOfMonth();
 
-        // Income is attributed to the month of check-in; cancelled bookings are excluded.
+        // Income is attributed to the month of check-in; cancelled and pending (unverified payment) bookings are excluded.
         $reservations = Reservation::whereBetween('datetime_of_check_in', [$start, $end])
-            ->where('status', '!=', 'cancelled');
+            ->whereNotIn('status', ['cancelled', 'pending']);
 
         $reservationIncome = (float) (clone $reservations)->sum('total_amount_paid');
         $addonIncome = (float) AddonIncome::whereIn('reservation_id', (clone $reservations)->select('id'))->sum('amount');
@@ -42,6 +42,7 @@ class DashboardController extends Controller
             'reservation_counts' => Reservation::whereBetween('datetime_of_check_in', [$start, $end])
                 ->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
             'needs_attention' => [
+                'pending_approval' => Reservation::where('status', 'pending')->count(),
                 'sd_unpaid' => Reservation::where('status', 'on-going')->where('payment_type_made', 'downpayment + security_deposit')->where('is_sd_paid', false)->count(),
                 'gaf_incomplete' => Reservation::where('status', 'on-going')->where('is_gaf_complete', false)->count(),
                 'passcode_incomplete' => Reservation::where('status', 'on-going')->where('is_passcode_complete', false)->count(),

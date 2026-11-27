@@ -35,6 +35,7 @@ class ReservationController extends Controller
             'parking.*.plate_number' => ['required', 'string', 'max:50'],
             'parking.*.color' => ['required', 'string', 'max:50'],
             'parking.*.cp_number' => ['required', 'string', 'max:50'],
+            'status' => 'pending',
         ]);
 
         $reservation = DB::transaction(function () use ($data) {
@@ -103,6 +104,10 @@ class ReservationController extends Controller
             'status' => ['sometimes', Rule::in(Reservation::STATUSES)],
         ]);
 
+        if (($data['status'] ?? null) === 'pending') {
+            $data['approved_at'] = null;
+        }
+
         $reservation->update($data);
 
         return $reservation->fresh('rate');
@@ -113,5 +118,15 @@ class ReservationController extends Controller
         Reservation::findOrFail($id)->delete();
 
         return response()->noContent();
+    }
+
+    public function approve(string $id)
+    {
+        $reservation = Reservation::findOrFail($id);
+        abort_unless($reservation->status === 'pending', 422, 'Only pending reservations can be approved.');
+
+        $reservation->update(['status' => 'on-going', 'approved_at' => now()]);
+
+        return $reservation->fresh('rate');
     }
 }

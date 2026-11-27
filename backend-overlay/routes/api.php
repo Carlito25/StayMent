@@ -24,6 +24,7 @@ Route::middleware(ResolveTenant::class)->group(function () {
         Route::apiResource('reservations', ReservationController::class)->except('store');
         Route::post('/reservations/{reservation}/addons', [AddonIncomeController::class, 'store']);
         Route::delete('/reservations/{reservation}/addons/{addon}', [AddonIncomeController::class, 'destroy']);
+        Route::post('/reservations/{reservation}/approve', [ReservationController::class, 'approve']);
 
         Route::apiResource('rates', RateController::class)->except('index');
         Route::apiResource('expenses', ExpenseController::class);

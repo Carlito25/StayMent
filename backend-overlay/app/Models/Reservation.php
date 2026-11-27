@@ -11,7 +11,7 @@ class Reservation extends Model
 {
     use SoftDeletes;
 
-    public const STATUSES = ['on-going', 'completed', 'cancelled', 'no_show'];
+    public const STATUSES = ['pending', 'on-going', 'completed', 'cancelled', 'no_show'];
     public const PAYMENT_TYPES = ['downpayment', 'downpayment + security_deposit'];
 
     protected $fillable = [

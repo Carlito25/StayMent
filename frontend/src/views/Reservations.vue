@@ -10,8 +10,19 @@ const meta = ref({ current_page: 1, last_page: 1 })
 const filters = ref({ q: '', status: '', month: '' })
 const error = ref('')
 
-const statusOptions = ['on-going', 'completed', 'cancelled', 'no_show']
+const statusOptions = ['pending', 'on-going', 'completed', 'cancelled', 'no_show']
+
+const UButton = resolveComponent('UButton')   // you register it globally, so this resolves
+
 const statusFilter = [{ label: 'All statuses', value: 'all' }, ...statusOptions.map((s) => ({ label: s, value: s }))]
+async function approve(row) {
+  if (!confirm(`Payment received from ${row.first_name} ${row.last_name}? This approves the reservation.`)) return
+  try {
+    Object.assign(row, await api(`/reservations/${row.id}/approve`, { method: 'POST' }))
+  } catch (e) {
+    error.value = e.message
+  }
+}
 
 async function load(page = 1) {
   try {
@@ -48,7 +59,13 @@ const columns = [
   { header: 'Passcode', cell: flag('is_passcode_complete') },
   {
     header: 'Status',
-    cell: ({ row }) => h(USelect, { modelValue: row.original.status, items: statusOptions, size: 'sm', 'onUpdate:modelValue': (v) => patch(row.original, 'status', v) }),
+    cell: ({ row }) =>
+      row.original.status === 'pending'
+        ? h('div', { class: 'flex gap-2' }, [
+            h(UButton, { size: 'sm', onClick: () => approve(row.original) }, () => 'Approve'),
+            h(UButton, { size: 'sm', color: 'neutral', variant: 'outline', onClick: () => patch(row.original, 'status', 'cancelled') }, () => 'Decline'),
+          ])
+        : h(USelect, { modelValue: row.original.status, items: statusOptions, size: 'sm', 'onUpdate:modelValue': (v) => patch(row.original, 'status', v) }),
   },
 ]
 

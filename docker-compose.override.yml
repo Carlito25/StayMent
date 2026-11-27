@@ -1,0 +1,12 @@
+services:
+  app:
+    volumes:
+      - ./backend-overlay/app/Models:/var/www/html/app/Models
+      - ./backend-overlay/app/Http/Controllers/Api:/var/www/html/app/Http/Controllers/Api
+      - ./backend-overlay/app/Http/Middleware:/var/www/html/app/Http/Middleware
+      - ./backend-overlay/app/Tenancy:/var/www/html/app/Tenancy
+      - ./backend-overlay/app/Services:/var/www/html/app/Services
+      - ./backend-overlay/app/Console/Commands:/var/www/html/app/Console/Commands
+      - ./backend-overlay/app/Providers:/var/www/html/app/Providers
+      - ./backend-overlay/routes/api.php:/var/www/html/routes/api.php
+      - ./backend-overlay/database/migrations:/var/www/html/database/migrations

@@ -48,6 +48,7 @@ watch(month, load)
       <section>
         <h2 class="mb-2 text-lg font-medium">Needs attention</h2>
         <ul class="text-sm">
+          <li>{{ data.needs_attention.pending_approval }} reservations waiting for payment approval</li>
           <li>{{ data.needs_attention.sd_unpaid }} on-going reservations with unpaid security deposit</li>
           <li>{{ data.needs_attention.gaf_incomplete }} with incomplete guest forms</li>
           <li>{{ data.needs_attention.passcode_incomplete }} with passcode not completed</li>
