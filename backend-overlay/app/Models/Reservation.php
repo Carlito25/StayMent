@@ -19,6 +19,7 @@ class Reservation extends Model
         'datetime_of_check_out', 'number_of_pax', 'pool_access_count', 'parking_count',
         'payment_type_made', 'total_amount_paid', 'facebook_link', 'contact_number',
         'with_surprise_package', 'is_sd_paid', 'is_gaf_complete', 'is_passcode_complete', 'status',
+        'approved_at',
     ];
 
     protected $casts = [

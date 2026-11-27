@@ -66,6 +66,7 @@ function again() {
         <h1 class="text-3xl font-semibold tracking-tight">Reserve your stay</h1>
         <p class="text-muted">{{ business?.business_name }}</p>
       </div>
+      <UButton :to="`/${slug}/availability`" color="neutral" variant="outline" class="ml-auto">Check availability</UButton>
     </header>
 
     <UAlert

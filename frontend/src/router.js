@@ -4,6 +4,7 @@ export const routes = [
   { path: '/', name: 'select', component: () => import('./views/SelectBusiness.vue') },
   { path: '/:slug/login', name: 'login', component: () => import('./views/Login.vue') },
   { path: '/:slug/reserve', name: 'reserve', component: () => import('./views/ReservationForm.vue') },
+  { path: '/:slug/availability', name: 'availability', component: () => import('./views/PublicCalendar.vue') },
   {
     path: '/:slug/admin',
     component: () => import('./views/AdminLayout.vue'),
@@ -15,6 +16,7 @@ export const routes = [
       { path: 'expenses', name: 'expenses', component: () => import('./views/Expenses.vue') },
       { path: 'fixed-expenses', name: 'fixed-expenses', component: () => import('./views/FixedExpenses.vue') },
       { path: 'rates', name: 'rates', component: () => import('./views/Rates.vue') },
+      { path: 'calendar', name: 'calendar', component: () => import('./views/Calendar.vue') },
     ],
   },
 ]

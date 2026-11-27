@@ -43,7 +43,7 @@ class ReservationController extends Controller
             $reservation = Reservation::create([
                 ...collect($data)->except(['guests', 'parking'])->all(),
                 'parking_count' => count($parking) ?: null,
-                'status' => 'on-going',
+                'status' => 'pending',
             ]);
             $reservation->guests()->createMany($data['guests'] ?? []);
             $reservation->parking()->createMany($parking);
@@ -106,6 +106,8 @@ class ReservationController extends Controller
 
         if (($data['status'] ?? null) === 'pending') {
             $data['approved_at'] = null;
+        }else if ($reservation->status === 'pending' && in_array($newStatus, ['on-going', 'completed'])) {
+            $data['approved_at'] = now();
         }
 
         $reservation->update($data);

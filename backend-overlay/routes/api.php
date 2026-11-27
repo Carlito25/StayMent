@@ -1,6 +1,17 @@
 <?php
 
-use App\Http\Controllers\Api\{AddonIncomeController, AuthController, DashboardController, ExpenseController, FixExpenseController, RateController, ReservationController, TenantController};
+use App\Http\Controllers\Api\{
+    AddonIncomeController, 
+    AuthController, 
+    DashboardController, 
+    ExpenseController, 
+    FixExpenseController, 
+    RateController, 
+    ReservationController, 
+    TenantController,
+    CalendarController,
+    AvailabilityController
+    };
 use App\Http\Middleware\ResolveTenant;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +25,8 @@ Route::middleware(ResolveTenant::class)->group(function () {
     Route::get('/rates', [RateController::class, 'index']);
     Route::post('/reservations', [ReservationController::class, 'store'])->middleware('throttle:10,1');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('/availability', [AvailabilityController::class, 'index'])->middleware('throttle:60,1');
+
 
     // Admin only
     Route::middleware('auth:sanctum')->group(function () {
@@ -29,5 +42,7 @@ Route::middleware(ResolveTenant::class)->group(function () {
         Route::apiResource('rates', RateController::class)->except('index');
         Route::apiResource('expenses', ExpenseController::class);
         Route::apiResource('fix-expenses', FixExpenseController::class);
+        Route::get('/calendar', [CalendarController::class, 'index']);
+        
     });
 });

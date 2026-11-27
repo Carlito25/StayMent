@@ -12,6 +12,7 @@ const items = [
   { label: 'Expenses', to: `${base}/expenses`, icon: 'lucide:receipt' },
   { label: 'Fixed expenses', to: `${base}/fixed-expenses`, icon: 'lucide:repeat' },
   { label: 'Rates', to: `${base}/rates`, icon: 'lucide:tag' },
+  { label: 'Calendar', to: `${base}/calendar`, icon: 'lucide:calendar-days' },
 ]
 
 async function logout() {

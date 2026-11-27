@@ -19,6 +19,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - ./storage/logs:/var/www/html/storage/logs
     environment:
       APP_NAME: Staycation
       APP_ENV: ${APP_ENV:-production}
@@ -34,6 +36,10 @@ services:
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
+      LOG_STACK: daily,stderr
+      LOG_LEVEL: debug
+      LOG_DAILY_DAYS: 30
+      APP_TIMEZONE: Asia/Manila
 
   web:
     build:
