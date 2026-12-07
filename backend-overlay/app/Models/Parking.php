@@ -11,4 +11,9 @@ class Parking extends Model
 
     protected $table = 'parking';
     protected $fillable = ['reservation_id', 'driver_name', 'vehicle_model', 'plate_number', 'color', 'cp_number'];
+
+    public function parking()
+    {
+        return $this->hasMany(Parking::class);
+    }
 }

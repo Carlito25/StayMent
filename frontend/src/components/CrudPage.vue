@@ -79,7 +79,7 @@ const columns = [
       <UButton icon="lucide:plus" @click="openForm()">Add {{ noun }}</UButton>
     </div>
 
-    <UTable :data="rows" :columns="columns" class="rounded-lg border border-default" />
+    <UTable :data="rows" :columns="columns" :ui="{ thead: 'z-0' }" class="rounded-lg border border-default" />
     <p v-if="!rows.length" class="text-sm text-muted">No {{ title.toLowerCase() }} yet. Add the first one.</p>
 
     <UModal v-model:open="open" :title="`${editing ? 'Edit' : 'Add'} ${noun}`">

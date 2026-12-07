@@ -9,6 +9,16 @@ const t12 = (s) => {
   return `${h % 12 || 12}:${s.slice(14, 16)} ${h < 12 ? 'AM' : 'PM'}`
 }
 
+// Rooms become available this many hours after check-out (5 PM out -> 7 PM available)
+const BUFFER_HOURS = 2
+const availableAt = (s) => {
+  const h = (Number(s.slice(11, 13)) + BUFFER_HOURS) % 24
+  return `${h % 12 || 12}:${s.slice(14, 16)} ${h < 12 ? 'AM' : 'PM'}`
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const short = (s) => `${MONTHS[Number(s.slice(5, 7)) - 1]} ${Number(s.slice(8, 10))}, ${t12(s)}`
+const fullName = (b) => `${b.first_name} ${b.last_name}`
+
 const now = new Date()
 const cursor = ref(new Date(now.getFullYear(), now.getMonth(), 1))
 const bookings = ref([])
@@ -49,15 +59,20 @@ const cells = computed(() => {
   for (let d = 1; d <= total; d++) {
     const date = iso(new Date(first.getFullYear(), first.getMonth(), d))
     const items = bookings.value.filter((b) => b.check_in.slice(0, 10) <= date && b.check_out.slice(0, 10) >= date)
-    const booked = items.some((b) => b.check_out.slice(0, 10) !== date || b.check_in.slice(0, 10) === date)
-    out.push({ day: d, date, items, booked, conflict: overlaps(items) })
+    // staying = arriving today or still here; leaving = only checks out today
+    const staying = items.filter((b) => b.check_out.slice(0, 10) !== date || b.check_in.slice(0, 10) === date)
+    const leaving = items.filter((b) => !staying.includes(b))
+    const booked = staying.length > 0
+    // "Available at" only shows on dates with no check-in or ongoing stay
+    const freeFrom = !booked && leaving.length
+      ? availableAt(leaving.map((b) => b.check_out).sort().at(-1))
+      : null
+    out.push({ day: d, date, items, staying, booked, freeFrom, conflict: overlaps(items) })
   }
   return out
 })
 
 const selectedCell = computed(() => cells.value.find((c) => c && c.date === selected.value))
-
-const checksOutOn = (b, date) => b.check_out.slice(0, 10) === date
 </script>
 
 <template>
@@ -87,16 +102,19 @@ const checksOutOn = (b, date) => b.check_out.slice(0, 10) === date
               type="button"
               class="min-h-24 rounded-md border p-1.5 text-left align-top transition-colors"
               :class="[
-                c.conflict ? 'border-error/60 bg-error/15' : c.booked ? 'border-primary/40 bg-primary/15' : 'border-default hover:bg-elevated',                c.date === todayIso ? 'ring-2 ring-primary' : '',
+                c.conflict ? 'border-error/60 bg-error/15' : c.booked ? 'border-primary/40 bg-primary/15' : 'border-default hover:bg-elevated',
+                c.date === todayIso ? 'ring-2 ring-primary' : '',
                 c.date === selected ? 'outline outline-2 outline-offset-1 outline-inverted' : '',
               ]"
               @click="selected = c.date"
             >
               <div class="text-sm font-medium">{{ c.day }}</div>
-              <div v-for="b in c.items.slice(0, 2)" :key="b.id" class="mt-1 text-xs">
-                <div class="truncate">{{ b.last_name }}</div>
-                <div v-if="checksOutOn(b, c.date)" class="text-muted">Will check out today at {{ t12(b.check_out) }}</div>              </div>
-              <div v-if="c.items.length > 2" class="text-xs text-muted">+{{ c.items.length - 2 }} more</div>
+              <div v-for="b in c.staying.slice(0, 2)" :key="b.id" class="mt-1 text-xs">
+                <div class="truncate">{{ fullName(b) }}</div>
+                <div class="text-muted">{{ short(b.check_in) }} → {{ short(b.check_out) }}</div>
+              </div>
+              <div v-if="c.staying.length > 2" class="text-xs text-muted">+{{ c.staying.length - 2 }} more</div>
+              <div v-if="c.freeFrom" class="mt-1 text-xs text-muted">Available at {{ c.freeFrom }}</div>
             </button>
           </template>
         </div>
@@ -114,7 +132,7 @@ const checksOutOn = (b, date) => b.check_out.slice(0, 10) === date
       <p v-if="!selectedCell.items.length" class="text-sm text-muted">Available. No approved reservations touch this date.</p>
       <ul v-else class="divide-y divide-default rounded-lg border border-default">
         <li v-for="b in selectedCell.items" :key="b.id" class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-          <span class="font-medium">{{ b.first_name }} {{ b.last_name }} <span class="font-normal text-muted">· {{ b.number_of_pax }} guest{{ b.number_of_pax > 1 ? 's' : '' }}</span></span>
+          <span class="font-medium">{{ fullName(b) }} <span class="font-normal text-muted">· {{ b.number_of_pax }} guest{{ b.number_of_pax > 1 ? 's' : '' }}</span></span>
           <span class="text-muted">{{ b.check_in.slice(0, 10) }} {{ t12(b.check_in) }} → {{ b.check_out.slice(0, 10) }} {{ t12(b.check_out) }}</span>
         </li>
       </ul>

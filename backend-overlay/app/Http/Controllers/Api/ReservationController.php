@@ -7,6 +7,7 @@ use App\Models\Reservation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Arr;
 
 class ReservationController extends Controller
 {
@@ -56,7 +57,7 @@ class ReservationController extends Controller
 
     public function index(Request $request)
     {
-        $q = Reservation::with('rate')->orderByDesc('datetime_of_check_in');
+        $q = Reservation::with(['rate', 'parking'])->orderByDesc('datetime_of_check_in');
 
         if ($status = $request->query('status')) {
             $q->where('status', $status);
@@ -64,11 +65,13 @@ class ReservationController extends Controller
         if ($month = $request->query('month')) { // YYYY-MM
             $q->whereRaw("to_char(datetime_of_check_in, 'YYYY-MM') = ?", [$month]);
         }
-        if ($term = $request->query('q')) {
+        if ($term = trim($request->query('q', ''))) {
+            $like = '%' . preg_replace('/\s+/', ' ', $term) . '%';
+
             $q->where(fn ($w) => $w
-                ->where('first_name', 'ilike', "%{$term}%")
-                ->orWhere('last_name', 'ilike', "%{$term}%")
-                ->orWhere('email', 'ilike', "%{$term}%"));
+                ->whereRaw("(first_name || ' ' || last_name) ilike ?", [$like])
+                ->orWhereRaw("(last_name || ' ' || first_name) ilike ?", [$like])
+                ->orWhere('email', 'ilike', $like));
         }
 
         return $q->paginate(25);
@@ -102,17 +105,53 @@ class ReservationController extends Controller
             'is_gaf_complete' => ['sometimes', 'boolean'],
             'is_passcode_complete' => ['sometimes', 'boolean'],
             'status' => ['sometimes', Rule::in(Reservation::STATUSES)],
+
+            // Vehicles: send the full list. Rows with an id are updated, rows without are created,
+            // and existing vehicles missing from the list are removed.
+            'parking' => ['sometimes', 'array', 'max:10'],
+            'parking.*.id' => ['nullable', 'integer'],
+            'parking.*.driver_name' => ['required', 'string', 'max:255'],
+            'parking.*.vehicle_model' => ['required', 'string', 'max:255'],
+            'parking.*.plate_number' => ['required', 'string', 'max:50'],
+            'parking.*.color' => ['required', 'string', 'max:50'],
+            'parking.*.cp_number' => ['required', 'string', 'max:50'],
         ]);
 
-        if (($data['status'] ?? null) === 'pending') {
+        $newStatus = $data['status'] ?? null;
+
+        if ($newStatus === 'pending') {
             $data['approved_at'] = null;
-        }else if ($reservation->status === 'pending' && in_array($newStatus, ['on-going', 'completed'])) {
+        } elseif ($reservation->status === 'pending' && in_array($newStatus, ['on-going', 'completed'])) {
             $data['approved_at'] = now();
         }
 
-        $reservation->update($data);
+        DB::transaction(function () use ($reservation, $data) {
+            $parking = null;
+            if (array_key_exists('parking', $data)) {
+                $parking = $data['parking'];
+                unset($data['parking']);
+            }
 
-        return $reservation->fresh('rate');
+            $reservation->update($data);
+
+            if ($parking !== null) {
+                $keep = collect($parking)->pluck('id')->filter()->all();
+                $reservation->parking()->whereNotIn('id', $keep)->delete(); // soft delete
+
+                foreach ($parking as $p) {
+                    $fields = Arr::only($p, ['driver_name', 'vehicle_model', 'plate_number', 'color', 'cp_number']);
+                    if (! empty($p['id'])) {
+                        $reservation->parking()->where('id', $p['id'])->update($fields);
+                    } else {
+                        $reservation->parking()->create($fields);
+                    }
+                }
+
+                $reservation->update(['parking_count' => count($parking) ?: null]);
+            }
+        });
+
+        return $reservation->fresh(['rate', 'parking']);
     }
 
     public function destroy(string $id)

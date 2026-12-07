@@ -35,6 +35,10 @@ class Reservation extends Model
 
     public function rate(): BelongsTo { return $this->belongsTo(Rate::class); }
     public function guests(): HasMany { return $this->hasMany(ReservationGuest::class); }
-    public function parking(): HasMany { return $this->hasMany(Parking::class); }
     public function addons(): HasMany { return $this->hasMany(AddonIncome::class); }
+
+    public function parking()
+    {
+        return $this->hasMany(Parking::class);
+    }
 }

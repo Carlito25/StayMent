@@ -1,9 +1,10 @@
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, peso } from '../lib/api'
 
-const slug = useRoute().params.slug
+const route = useRoute()
+const slug = route.params.slug
 const business = ref(null)
 const rates = ref([])
 const done = ref(false)
@@ -11,11 +12,17 @@ const busy = ref(false)
 const error = ref('')
 const fieldErrors = ref({})
 
+const STANDARD_IN = '19:00'   // 7:00 PM
+const STANDARD_OUT = '17:00'  // 5:00 PM
+const FLEXIBLE_FEE = 100
+
 const blank = () => ({
   first_name: '', last_name: '', email: '', contact_number: '', facebook_link: '',
   rate_id: null, datetime_of_check_in: '', datetime_of_check_out: '',
+  check_in_date: '', check_out_date: '',   // UI only, not sent to the API
+  flexible_time: false,                    // sent to the API
   number_of_pax: 2, pool_access_count: null,
-  payment_type_made: 'downpayment', total_amount_paid: 0, with_surprise_package: false,
+  payment_type_made: 'downpayment', total_amount_paid: 0,
   guests: [], parking: [],
 })
 const form = reactive(blank())
@@ -32,6 +39,45 @@ onMounted(async () => {
   rates.value = await api('/rates').catch(() => [])
 })
 
+// Default check-out to the day after check-in
+watch(() => form.check_in_date, (d) => {
+  if (!d) return
+  if (!form.check_out_date || form.check_out_date <= d) {
+    const next = new Date(`${d}T00:00`)
+    next.setDate(next.getDate() + 1)
+    form.check_out_date = [
+      next.getFullYear(),
+      String(next.getMonth() + 1).padStart(2, '0'),
+      String(next.getDate()).padStart(2, '0'),
+    ].join('-')
+  }
+})
+
+// Standard mode: the date pickers always drive the datetimes, fixed at 7:00 PM / 5:00 PM.
+// This also runs when flexible is unchecked, so the times snap back to the defaults.
+// In flexible mode the datetime pickers are free, so this does nothing.
+watch(
+  () => [form.check_in_date, form.check_out_date, form.flexible_time],
+  () => {
+    if (form.flexible_time) return
+    form.datetime_of_check_in = form.check_in_date ? `${form.check_in_date}T${STANDARD_IN}` : ''
+    form.datetime_of_check_out = form.check_out_date ? `${form.check_out_date}T${STANDARD_OUT}` : ''
+  },
+  { immediate: true },
+)
+
+// Unchecking flexible: keep the dates the guest picked, discard any custom times
+watch(() => form.flexible_time, (on) => {
+  if (on) return
+  if (form.datetime_of_check_in) form.check_in_date = form.datetime_of_check_in.slice(0, 10)
+  if (form.datetime_of_check_out) form.check_out_date = form.datetime_of_check_out.slice(0, 10)
+})
+
+// Arriving from the availability calendar: /reserve?date=2026-12-04 preselects check-in
+// (check-out then defaults to the next day through the watcher above)
+const picked = String(route.query.date || '')
+if (/^\d{4}-\d{2}-\d{2}$/.test(picked)) form.check_in_date = picked
+
 const err = (key) => fieldErrors.value[key]?.[0]
 
 async function submit() {
@@ -39,9 +85,14 @@ async function submit() {
   error.value = ''
   fieldErrors.value = {}
   try {
+    const { check_in_date, check_out_date, ...rest } = form
     await api('/reservations', {
       method: 'POST',
-      body: { ...form, pool_access_count: form.pool_access_count || null, facebook_link: form.facebook_link || null },
+      body: {
+        ...rest,
+        pool_access_count: form.pool_access_count || null,
+        facebook_link: form.facebook_link || null,
+      },
     })
     done.value = true
   } catch (e) {
@@ -93,13 +144,35 @@ function again() {
         <UFormField label="Rate" :error="err('rate_id')" :hint="rates.length ? '' : 'No rates are available yet.'">
           <USelect v-model="form.rate_id" :items="rateOptions" placeholder="Choose a rate" class="w-full" />
         </UFormField>
+
+        <UCheckbox
+          v-model="form.flexible_time"
+          :label="`There is a ${peso(FLEXIBLE_FEE)} flexible fee`"
+          description="Standard check-in is 7:00 PM and check-out is 5:00 PM. Check this to choose your own times."
+        />
+
+        <div v-if="!form.flexible_time" class="grid gap-4 sm:grid-cols-2">
+          <UFormField label="Check-in date (7:00 PM)" :error="err('datetime_of_check_in')">
+            <UInput v-model="form.check_in_date" type="date" class="w-full" />
+          </UFormField>
+          <UFormField label="Check-out date (5:00 PM)" :error="err('datetime_of_check_out')">
+            <UInput v-model="form.check_out_date" type="date" class="w-full" />
+          </UFormField>
+        </div>
+
+        <div v-else class="grid gap-4 sm:grid-cols-2">
+          <UFormField label="Check-in" :error="err('datetime_of_check_in')">
+            <UInput v-model="form.datetime_of_check_in" type="datetime-local" class="w-full" />
+          </UFormField>
+          <UFormField label="Check-out" :error="err('datetime_of_check_out')">
+            <UInput v-model="form.datetime_of_check_out" type="datetime-local" class="w-full" />
+          </UFormField>
+        </div>
+
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Check-in" :error="err('datetime_of_check_in')"><UInput v-model="form.datetime_of_check_in" type="datetime-local" class="w-full" /></UFormField>
-          <UFormField label="Check-out" :error="err('datetime_of_check_out')"><UInput v-model="form.datetime_of_check_out" type="datetime-local" class="w-full" /></UFormField>
           <UFormField label="Number of guests" :error="err('number_of_pax')"><USelect v-model="form.number_of_pax" :items="paxOptions" class="w-full" /></UFormField>
           <UFormField label="Pool access (people)" :error="err('pool_access_count')"><UInput v-model.number="form.pool_access_count" type="number" min="0" class="w-full" /></UFormField>
         </div>
-        <USwitch v-model="form.with_surprise_package" label="Add a surprise package" />
       </section>
 
       <section class="space-y-3">
